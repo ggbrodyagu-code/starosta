@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;style-src 'unsafe-inline';connect-src https://*.supabase.co wss://*.supabase.co;img-src data:;base-uri 'none';form-action 'none'">
+<title>Староста</title>
+<style>
+:root{--bg:#0a0a10;--card:#14141d;--line:#262636;--tx:#f1f1f7;--mut:#8b8ba3;--ac:#7c6cff;--ok:#3ecf8e;--bad:#ff6b6b;--warn:#f5b942}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif}
+.w{max-width:560px;margin:0 auto;padding:16px 16px 90px}h1{font-size:24px;margin:8px 0}h2{font-size:18px;margin:16px 0 8px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+input,select,textarea{width:100%;padding:12px;margin:5px 0;background:#0f0f17;border:1px solid var(--line);border-radius:10px;color:var(--tx);font:inherit}
+input[type=checkbox]{width:auto;margin:3px 8px 0 0}label{display:flex;font-size:13px;color:var(--mut);margin:8px 0}
+button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.g{background:transparent;border:1px solid var(--line);color:var(--mut)}button.s{padding:6px 10px}button.f{width:100%;margin-top:8px}
+.r{display:flex;gap:8px;align-items:center;justify-content:space-between}.m{color:var(--mut);font-size:13px}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center}
+nav div{display:flex;width:100%;max-width:560px}nav button{flex:1;font-size:12px;background:none;color:var(--mut);border-radius:0;padding:14px 4px}nav button.a{color:var(--ac)}
+.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}.days button{background:var(--card);border:1px solid var(--line);color:var(--mut);white-space:nowrap}.days button.a{background:var(--ac);color:#fff}
+.st{min-width:92px}.P{background:var(--ok)}.A{background:var(--bad)}.L{background:var(--warn);color:#000}.N{background:#2a2a3a;color:var(--mut)}
+.bd{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600;background:#2a2a3a}.odd{background:#3a2f7a;color:#cfc8ff}.even{background:#14463a;color:#8ff0c8}
+.err{color:var(--bad);font-size:13px}.code{font:700 22px monospace;letter-spacing:4px;text-align:center}
+</style></head><body><div class="w" id="app">Загрузка…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// ====== ВСТАВЬТЕ СВОИ ДАННЫЕ из Supabase -> Project Settings -> API ======
+const SB_URL='https://YOUR-PROJECT.supabase.co', SB_KEY='YOUR_ANON_PUBLIC_KEY'; // только anon/public ключ!
+// =========================================================================
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=s=>document.querySelector(s),DN=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sess=null,prof=null,GD=null,view='home',tab='sch',date=iso(new Date()),err='',tmp={},joining=false,wait=false;
+const G=()=>GD,boss=()=>prof.role==='headman';
+function iso(d){const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)}
+function wd(s){return (new Date(s+'T12:00').getDay()+6)%7}
+const consent=()=>{if(!$('#c1').checked||!$('#c2').checked){err='Нужно принять оба соглашения';render();return false}return true};
+const fail=e=>{console.error(e);alert('Не удалось сохранить: '+(e.message||e))};
+const ok=async p=>{const{error}=await p;if(error){fail(error);return false}return true};
+
+// ---------- загрузка данных ----------
+async function all(t,g){let o=[],i=0;for(;;){const{data,error}=await sb.from(t).select('*').eq('group_id',g).range(i,i+999);if(error)throw error;o=o.concat(data);if(data.length<1000)return o;i+=1000}}
+async function refresh(){
+  if(joining)return;
+  if(!sess){prof=GD=null;return render()}
+  const{data:m}=await sb.from('members').select('*').maybeSingle();prof=m;GD=null;
+  if(m){try{
+    const g=m.group_id,{data:gr}=await sb.from('groups').select('*').eq('id',g).single();
+    const[stu,ls,hw,at,ac,ex]=await Promise.all(['students','lessons','homework','attendance','activity','exams'].map(t=>all(t,g)));
+    GD={id:g,name:gr.name,code:gr.code,start:gr.start,stu:stu.sort((a,b)=>a.fio.localeCompare(b.fio)),sch:{},hw:{},att:{},act:{},
+      ex:ex.map(x=>({id:x.id,ty:x.type,s:x.subject,d:x.date,t:x.time,n:x.note}))};
+    ls.forEach(x=>(GD.sch[x.weekday]=GD.sch[x.weekday]||[]).push({id:x.id,subj:x.subject,time:x.time,w:x.week}));
+    hw.forEach(x=>GD.hw[x.date+'|'+x.lesson_id]=x.text);
+    at.forEach(x=>(GD.att[x.date]=GD.att[x.date]||{})[x.student_id]=x.status);
+    ac.forEach(x=>(GD.act[x.date+'|'+x.lesson_id]=GD.act[x.date+'|'+x.lesson_id]||{})[x.student_id]=x.n);
+  }catch(e){fail(e)}}
+  else if(sess.user.is_anonymous){await sb.auth.signOut();return}
+  render()}
+sb.auth.onAuthStateChange((e,s)=>{sess=s;setTimeout(refresh,0)});
+
+// ---------- вход ----------
+async function sendCode(){if(!consent())return;tmp.email=$('#em').value.trim().toLowerCase();wait=true;render();
+  const{error}=await sb.auth.signInWithOtp({email:tmp.email,options:{shouldCreateUser:true}});wait=false;
+  err=error?'Не удалось отправить код: '+error.message:'';if(!error)view='code';render()}
+async function verify(){const{error}=await sb.auth.verifyOtp({email:tmp.email,token:$('#cd').value.trim(),type:'email'});if(error){err='Неверный или просроченный код';render()}}
+async function findGroup(){if(!consent())return;const c=$('#gc').value.trim().toUpperCase();
+  const{data,error}=await sb.rpc('group_by_code',{c});if(error||!data){err='Группа не найдена';}else{tmp={code:c,...data};view='pick';err=''}render()}
+async function pick(id){joining=true;let{error}=await sb.auth.signInAnonymously();
+  if(!error)({error}=await sb.rpc('join_group',{c:tmp.code,sid:id}));joining=false;
+  if(error){err='Не получилось: это имя уже занято. Обратитесь к старосте.';view='stud';await sb.auth.signOut()}else await refresh()}
+async function mkGroup(){const n=$('#gn').value.trim();if(n.length<2)return;if(await ok(sb.rpc('create_group',{n})))refresh()}
+const out=()=>{view='home';err='';sb.auth.signOut()};
+
+function authView(){
+  const cons=`<label><input type="checkbox" id="c1">Даю согласие на обработку персональных данных. Мне есть 14 лет; если нет 18 — родитель не возражает</label><label><input type="checkbox" id="c2">Принимаю пользовательское соглашение</label>`;
+  const back=`<button class="g s" onclick="view='home';err='';render()">← Назад</button>`,E=`<div class="err">${esc(err)}</div>`;
+  if(view=='mail')return back+`<h1>Вход по почте</h1><div class="m">Пришлём код из письма. Пароль не нужен.</div><input id="em" type="email" placeholder="Ваша почта" autocomplete="email">${cons}${E}<button class="f" ${wait?'disabled':''} onclick="sendCode()">${wait?'Отправляем…':'Получить код'}</button>`;
+  if(view=='code')return back+`<h1>Введите код</h1><div class="m">Код отправлен на ${esc(tmp.email)}</div><input id="cd" class="code" inputmode="numeric" maxlength="8" autocomplete="one-time-code">${E}<button class="f" onclick="verify()">Войти</button>`;
+  if(view=='stud')return back+`<h1>Код группы</h1><div class="m">Его прислал староста.</div><input id="gc" class="code" maxlength="8" placeholder="КОД">${cons}${E}<button class="f" onclick="findGroup()">Продолжить</button>`;
+  if(view=='pick')return back+`<h1>Выберите себя</h1><div class="m">Группа ${esc(tmp.name)}. Занятые имена не показываются.</div>${E}`+(tmp.students.length?tmp.students.map(s=>`<div class="c r"><span>${esc(s.fio)}</span><button class="s" onclick="pick('${s.id}')">Это я</button></div>`).join(''):'<div class="c m">Свободных имён нет — попросите старосту добавить вас.</div>');
+  return `<h1 style="text-align:center;margin-top:60px">🎓 Староста</h1><p class="m" style="text-align:center">Посещаемость, расписание, домашка и зачёты группы</p><button class="f" onclick="view='stud';err='';render()">🎓 Я студент</button><button class="g f" onclick="view='mail';err='';render()">✉ Я староста — войти по почте</button><p class="m" style="text-align:center">Студенту почта не нужна: введите код группы и выберите себя в списке.</p>`}
+
+// ---------- отображение ----------
+function render(){
+  const a=$('#app');
+  if(!sess){a.innerHTML=authView();return}
+  if(!prof){a.innerHTML=boss2()?`<h1>Создайте группу</h1><input id="gn" placeholder="Название, например ФКБ2501" maxlength="60"><button class="f" onclick="mkGroup()">Создать</button><button class="g f" onclick="out()">Выйти</button>`:'Загрузка…';return}
+  if(!GD){a.innerHTML='Загрузка…';return}
+  const t={sch:sch,att:att,stu:stu,ex:ex}[tab]();
+  a.innerHTML=`<div class="r"><div><h1>${esc(GD.name)}</h1><div class="m">${boss()?'староста · '+esc(sess.user.email):'ученик · '+esc((GD.stu.find(s=>s.id==prof.student_id)||{}).fio)}</div></div><button class="g s" onclick="out()">Выйти</button></div>${t}
+  <nav><div>${[['sch','📅 Расписание'],['att','✅ Посещаемость'],['stu','👥 Ученики'],['ex','🎯 Зачёты']].map(([k,n])=>`<button class="${tab==k?'a':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}</div></nav>`}
+const boss2=()=>!sess.user.is_anonymous;
+function students(){return GD.stu.map(s=>[s.id,s])}
+function mondayOf(s){const d=new Date(s+'T12:00');d.setDate(d.getDate()-wd(s));return d}
+function weekNo(s){return Math.round((mondayOf(s)-mondayOf(GD.start))/6048e5)+1}
+function par(s){return ((weekNo(s)%2)+2)%2?1:2}
+function lessons(d){const p=par(d);return (GD.sch[wd(d)]||[]).filter(x=>!x.w||x.w==p).sort((a,b)=>a.time.localeCompare(b.time))}
+function badge(d){const p=par(d);return `<span class="bd ${p==1?'odd':'even'}">Неделя ${weekNo(d)} · ${p==1?'нечётная':'чётная'}</span>`}
+function dayBar(){const mon=mondayOf(date);let h=`<div style="margin:6px 0">${badge(date)}</div><div class="days">`;
+  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const s=iso(d);h+=`<button class="${s==date?'a':''}" onclick="date='${s}';render()">${DN[i]} ${d.getDate()}</button>`}
+  return h+`</div><div class="r"><button class="g s" onclick="shift(-7)">← неделя</button><input type="date" value="${date}" style="width:auto" onchange="date=this.value||date;render()"><button class="g s" onclick="shift(7)">неделя →</button></div>`}
+function shift(n){const d=new Date(date+'T12:00');d.setDate(d.getDate()+n);date=iso(d);render()}
+
+function sch(){const L=lessons(date);let h=dayBar()+'<h2>Пары</h2>';
+  if(!L.length)h+='<div class="c m">В этот день пар нет'+(boss()?'. Добавьте ниже.':'.')+'</div>';
+  L.forEach(x=>{const k=date+'|'+x.id,hw=GD.hw[k]||'';
+    h+=`<div class="c"><div class="r"><b>${esc(x.subj)}</b><span class="m">${esc(x.time)}${x.w?(x.w==1?' · нечёт.':' · чёт.'):''}</span></div><div class="m" style="margin-top:6px">Домашка:</div>
+    ${boss()?`<textarea rows="2" maxlength="1000" placeholder="Что задано?" onchange="setHw('${k}',this.value)">${esc(hw)}</textarea><button class="g s" onclick="delLesson(${wd(date)},'${x.id}')">Удалить пару</button>`:`<div>${hw?esc(hw):'<span class="m">не задано</span>'}</div>`}</div>`});
+  if(boss())h+=`<div class="c"><b>Добавить пару (каждый ${DN[wd(date)]})</b><input id="ns" maxlength="80" placeholder="Предмет"><input id="nt" type="time" value="09:00"><select id="nw"><option value="0">Каждую неделю</option><option value="1">Только нечётные недели</option><option value="2">Только чётные недели</option></select><button onclick="addLesson()">Добавить</button></div>
+  <div class="c"><div class="m">Начало семестра (1-я неделя — нечётная)</div><input type="date" value="${GD.start}" onchange="setStart(this.value)"></div>`;
+  return h}
+async function setStart(v){if(v&&await ok(sb.from('groups').update({start:v}).eq('id',GD.id))){GD.start=v;render()}}
+async function addLesson(){const s=$('#ns').value.trim();if(!s)return;const d=wd(date);
+  const{data,error}=await sb.from('lessons').insert({group_id:GD.id,weekday:d,time:$('#nt').value,subject:s,week:+$('#nw').value}).select().single();
+  if(error)return fail(error);(GD.sch[d]=GD.sch[d]||[]).push({id:data.id,subj:s,time:data.time,w:data.week});render()}
+async function delLesson(d,id){if(confirm('Удалить пару из расписания?')&&await ok(sb.from('lessons').delete().eq('id',id))){GD.sch[d]=GD.sch[d].filter(x=>x.id!=id);render()}}
+async function setHw(k,v){const[d,l]=k.split('|');if(await ok(v.trim()?sb.from('homework').upsert({group_id:GD.id,lesson_id:l,date:d,text:v}):sb.from('homework').delete().eq('lesson_id',l).eq('date',d)))GD.hw[k]=v}
+
+const ST={P:['Был','P'],L:['Опоздал','L'],A:['Нет','A']};
+function att(){const S=students(),a=GD.att[date]||{};let h=dayBar()+'<h2>Посещаемость</h2>';
+  if(!S.length)return h+'<div class="c m">Учеников пока нет. Староста добавляет их на вкладке «Ученики».</div>';
+  h+=`<div class="m">Присутствует: ${Object.values(a).filter(x=>x!='A').length} из ${S.length}</div>`;
+  S.forEach(([l,u])=>{const[n,c]=ST[a[l]]||['—','N'];h+=`<div class="c r"><span>${esc(u.fio)}</span>${boss()?`<button class="st ${c}" onclick="cyc('${l}')">${n}</button>`:`<span class="m">${n}</span>`}</div>`});return h}
+async function cyc(l){const a=GD.att[date]=GD.att[date]||{},o=[undefined,'P','L','A'],v=o[(o.indexOf(a[l])+1)%4];
+  if(await ok(v?sb.from('attendance').upsert({group_id:GD.id,student_id:l,date,status:v}):sb.from('attendance').delete().eq('student_id',l).eq('date',date))){v?a[l]=v:delete a[l];render()}}
+
+function stu(){const S=students(),L=lessons(date);let h=dayBar();
+  if(boss())h+=`<div class="c"><div class="m">Код группы для учеников</div><div class="code">${esc(GD.code)}</div><textarea id="nn" rows="3" placeholder="Добавить учеников: ФИО, по одному в строке"></textarea><button onclick="addStu()">Добавить</button></div>`;
+  h+='<h2>Ученики и активность</h2><div class="m">Баллы активности за выбранный день</div>';
+  if(!S.length)return h+'<div class="c m">Учеников пока нет.</div>';
+  S.forEach(([l,u])=>{const[n]=ST[(GD.att[date]||{})[l]]||['—'];
+    h+=`<div class="c"><div class="r"><b>${esc(u.fio)}</b><span class="m">${n}</span></div>`;
+    L.forEach(x=>{const k=date+'|'+x.id,q=(GD.act[k]||{})[l]||0;
+      h+=`<div class="r" style="margin-top:8px"><span class="m">${esc(x.subj)}</span><span>${boss()?`<button class="g s" onclick="act('${k}','${l}',-1)">−</button> `:''}<b>${q}</b>${boss()?` <button class="s" onclick="act('${k}','${l}',1)">+</button>`:''}</span></div>`});
+    const tot=L.reduce((s,x)=>s+((GD.act[date+'|'+x.id]||{})[l]||0),0);
+    h+=`<div class="m" style="margin-top:8px">Итого за день: ${tot}</div>`;
+    if(boss())h+=`<div style="margin-top:8px">${u.user_id?`<button class="g s" onclick="release('${l}')">Сбросить вход</button> `:''}<button class="g s" onclick="delStu('${l}')">Удалить</button></div>`;
+    h+='</div>'});return h}
+async function act(k,l,d){const[dt,li]=k.split('|'),o=GD.act[k]=GD.act[k]||{},n=Math.max(0,(o[l]||0)+d);
+  if(await ok(sb.from('activity').upsert({group_id:GD.id,student_id:l,lesson_id:li,date:dt,n}))){o[l]=n;render()}}
+async function addStu(){const rows=$('#nn').value.split('\n').map(s=>s.trim()).filter(Boolean).map(fio=>({group_id:GD.id,fio}));if(!rows.length)return;
+  const{data,error}=await sb.from('students').insert(rows).select();if(error)return fail(error);GD.stu=GD.stu.concat(data).sort((a,b)=>a.fio.localeCompare(b.fio));render()}
+async function delStu(id){if(confirm('Удалить ученика и всю его посещаемость?')&&await ok(sb.from('students').delete().eq('id',id))){GD.stu=GD.stu.filter(s=>s.id!=id);render()}}
+async function release(id){if(confirm('Ученик сможет заново выбрать себя по коду группы. Продолжить?')&&await ok(sb.rpc('release_student',{sid:id}))){GD.stu.find(s=>s.id==id).user_id=null;render()}}
+
+const TY={ex:['Экзамен','#ff6b6b'],zach:['Зачёт','#f5b942'],micro:['Микрозачёт','#3ecf8e']};
+function ex(){const E=GD.ex.slice().sort((a,b)=>(a.d+(a.t||'')).localeCompare(b.d+(b.t||''))),today=iso(new Date());let h='<h2>Зачёты и экзамены</h2>';
+  if(boss())h+=`<div class="c"><b>Добавить</b><select id="et"><option value="zach">Зачёт</option><option value="micro">Микрозачёт</option><option value="ex">Экзамен</option></select><input id="es" maxlength="80" placeholder="Предмет"><input id="ed" type="date" value="${date}"><input id="eh" type="time" value="09:00"><input id="en" maxlength="200" placeholder="Аудитория / заметка"><button onclick="addEx()">Добавить</button></div>`;
+  [['ex','Экзамены'],['zach','Зачёты'],['micro','Микрозачёты']].forEach(([k,n])=>{const L=E.filter(x=>x.ty==k);h+=`<h2 style="color:${TY[k][1]}">${n}</h2>`;
+    if(!L.length)h+='<div class="c m">Пока нет</div>';
+    L.forEach(x=>{const dd=Math.round((new Date(x.d+'T12:00')-new Date(today+'T12:00'))/864e5),when=dd<0?'прошёл':dd==0?'сегодня':'через '+dd+' дн.';
+      h+=`<div class="c" style="opacity:${dd<0?.5:1}"><div class="r"><b>${esc(x.s)}</b><span class="m">${when}</span></div><div class="m" style="margin-top:4px">${DN[wd(x.d)]}, ${x.d.split('-').reverse().join('.')} · ${esc(x.t||'')} · ${badge(x.d)}</div>${x.n?`<div style="margin-top:4px">${esc(x.n)}</div>`:''}${boss()?`<button class="g s" style="margin-top:8px" onclick="delEx('${x.id}')">Удалить</button>`:''}</div>`})});return h}
+async function addEx(){const s=$('#es').value.trim(),d=$('#ed').value;if(!s||!d)return;
+  const{data,error}=await sb.from('exams').insert({group_id:GD.id,type:$('#et').value,subject:s,date:d,time:$('#eh').value,note:$('#en').value.trim()}).select().single();
+  if(error)return fail(error);GD.ex.push({id:data.id,ty:data.type,s,d,t:data.time,n:data.note});render()}
+async function delEx(id){if(confirm('Удалить?')&&await ok(sb.from('exams').delete().eq('id',id))){GD.ex=GD.ex.filter(x=>x.id!=id);render()}}
+</script></body></html>
