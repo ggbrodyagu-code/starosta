@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;style-src 'unsafe-inline';connect-src https://*.supabase.co wss://*.supabase.co;img-src data:;base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;style-src 'unsafe-inline';connect-src https://*.supabase.co wss://*.supabase.co https://docs.google.com https://*.googleusercontent.com;img-src data:;base-uri 'none';form-action 'none'">
 <title>Староста</title>
 <style>
 :root{--bg:#0a0a10;--card:#14141d;--line:#262636;--tx:#f1f1f7;--mut:#8b8ba3;--ac:#7c6cff;--ok:#3ecf8e;--bad:#ff6b6b;--warn:#f5b942}
@@ -23,7 +23,7 @@ nav div{display:flex;width:100%;max-width:560px}nav button{flex:1;font-size:12px
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // ====== ВСТАВЬТЕ СВОИ ДАННЫЕ из Supabase -> Project Settings -> API ======
-const SB_URL='https://gtajdrwiozpanlsjojff.supabase.co', SB_KEY='sb_publishable_U87BA2LZlMXNbCDkVmZYhg_VPccdOZh';
+const SB_URL='https://gtajdrwiozpanlsjojff.supabase.co', SB_KEY='YOUR_ANON_PUBLIC_KEY'; // только anon/public ключ!
 // =========================================================================
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s),DN=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -47,7 +47,7 @@ async function refresh(){
     const[stu,ls,hw,at,ac,ex]=await Promise.all(['students','lessons','homework','attendance','activity','exams'].map(t=>all(t,g)));
     GD={id:g,name:gr.name,code:gr.code,start:gr.start,stu:stu.sort((a,b)=>a.fio.localeCompare(b.fio)),sch:{},hw:{},att:{},act:{},
       ex:ex.map(x=>({id:x.id,ty:x.type,s:x.subject,d:x.date,t:x.time,n:x.note}))};
-    ls.forEach(x=>(GD.sch[x.weekday]=GD.sch[x.weekday]||[]).push({id:x.id,subj:x.subject,time:x.time,w:x.week,df:x.date_from,dt:x.date_to}));
+    ls.forEach(x=>(GD.sch[x.weekday]=GD.sch[x.weekday]||[]).push({id:x.id,subj:x.subject,time:x.time,w:x.week,df:x.date_from,dt:x.date_to,info:x.info}));
     hw.forEach(x=>GD.hw[x.date+'|'+x.lesson_id]=x.text);
     at.forEach(x=>(GD.att[x.date]=GD.att[x.date]||{})[x.student_id]=x.status);
     ac.forEach(x=>(GD.act[x.date+'|'+x.lesson_id]=GD.act[x.date+'|'+x.lesson_id]||{})[x.student_id]=x.n);
@@ -102,13 +102,80 @@ function shift(n){const d=new Date(date+'T12:00');d.setDate(d.getDate()+n);date=
 function sch(){const L=lessons(date);let h=dayBar()+'<h2>Пары</h2>';
   if(!L.length)h+='<div class="c m">В этот день пар нет'+(boss()?'. Добавьте ниже.':'.')+'</div>';
   L.forEach(x=>{const k=date+'|'+x.id,hw=GD.hw[k]||'';
-    h+=`<div class="c"><div class="r"><b>${esc(x.subj)}</b><span class="m">${esc(x.time)}${x.w?(x.w==1?' · нечёт.':' · чёт.'):''}${rng(x)}</span></div><div class="m" style="margin-top:6px">Домашка:</div>
+    h+=`<div class="c"><div class="r"><b>${esc(x.subj)}</b><span class="m">${esc(x.time)}${x.w?(x.w==1?' · нечёт.':' · чёт.'):''}${rng(x)}</span></div>${x.info?`<div class="m">${esc(x.info)}</div>`:''}<div class="m" style="margin-top:6px">Домашка:</div>
     ${boss()?`<textarea rows="2" maxlength="1000" placeholder="Что задано?" onchange="setHw('${k}',this.value)">${esc(hw)}</textarea><button class="g s" onclick="delLesson(${wd(date)},'${x.id}')">Удалить пару</button>`:`<div>${hw?esc(hw):'<span class="m">не задано</span>'}</div>`}</div>`});
   if(boss())h+=`<div class="c"><b>Добавить пару (каждый ${DN[wd(date)]})</b><input id="ns" maxlength="80" placeholder="Предмет"><input id="nt" type="time" value="09:00"><select id="nw"><option value="0">Каждую неделю</option><option value="1">Только нечётные недели</option><option value="2">Только чётные недели</option></select><div class="m" style="margin-top:6px">Период действия (необязательно; пусто — весь семестр)</div><div class="r"><input id="nf" type="date" title="с"><input id="nto" type="date" title="по"></div><button class="g s" onclick="$('#nf').value=$('#nto').value=date">Только на ${fd(date)}</button> <button onclick="addLesson()">Добавить</button></div>
+  <div class="c"><b>Импорт из таблицы вуза (Google Sheets)</b><div class="m">Расписание, даты, преподаватели и кабинеты берутся из таблицы. Сначала поставьте начало семестра 07.09.2026 (блок ниже). Повторный импорт не создаёт дубликаты.</div><input id="su" placeholder="Ссылка на таблицу" value="https://docs.google.com/spreadsheets/d/1xj0lOJJ_7pDHoO_7uXCymzpfcnpTm-oXmVMS8XD9l18/edit?gid=1250981281"><input id="sg" value="ФКБ2501" placeholder="Код группы в таблице"><button onclick="importSheet(false)">Загрузить из таблицы</button><details style="margin-top:10px"><summary class="m">Вставка вручную (если автозагрузка не сработала)</summary><div class="m">Откройте таблицу, нажмите Ctrl+A, Ctrl+C и вставьте сюда.</div><textarea id="sp" rows="3"></textarea><button class="g s" onclick="importSheet(true)">Импортировать вставленное</button></details></div>
+  <div class="c"><b>Импорт из Telegram-бота</b><div class="m">Скопируйте сообщения бота с расписанием, вставьте сюда и нажмите «Импортировать». Перед этим поставьте начало семестра 07.09.2026 (ниже), тогда чётность недель совпадёт с ботом. Повторный импорт не создаёт дубликаты.</div><textarea id="imp" rows="5" placeholder="Вставьте текст из бота"></textarea><button onclick="importBot()">Импортировать</button></div>
   <div class="c"><div class="m">Начало семестра (1-я неделя — нечётная)</div><input type="date" value="${GD.start}" onchange="setStart(this.value)"></div>`;
   return h}
 const fd=v=>v.split('-').reverse().join('.');
 function rng(x){return x.df||x.dt?' · '+(x.df?'с '+fd(x.df):'')+(x.dt?' по '+fd(x.dt):''):''}
+const iso8=s=>s.split('.').reverse().join('-');
+function parseBot(txt){const out=[],skip=/^(Сегодня|Завтра|Меню|Выбрать день|Уведомления)(\s.*)?$/;let cur=null;
+  const flush=()=>{if(cur&&cur.dates&&cur.name)out.push(cur);cur=null};
+  for(let l of txt.split('\n')){l=l.trim();if(!l||(skip.test(l)&&l.length<30))continue;let m;
+    if(m=l.match(/^\d+\s*пара\s*[·•-]\s*(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})/)){flush();cur={time:m[1]+'–'+m[2],name:'',info:[]};continue}
+    if(/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье),/.test(l)||/^(Чётная|Четная|Нечётная|Нечетная) неделя$/i.test(l)){flush();continue}
+    if(m=l.match(/^Даты:\s*(.+)$/)){if(cur){cur.dates=(m[1].match(/\d{2}\.\d{2}\.\d{4}/g)||[]).map(iso8);flush()}continue}
+    if(!cur)cur={time:'',name:'',info:[]};
+    if(/^Преподаватель:/.test(l))cur.info.push(l.replace(/^Преподаватель:\s*/,''));
+    else if(/^Аудитория/.test(l))cur.info.push(l.replace(/^Аудитория[^:]*:\s*/,''));
+    else cur.name+=(cur.name?' ':'')+l}
+  flush();return out}
+function buildRows(items){const rows=[];
+  items.forEach(it=>{const by={};[...new Set(it.dates)].sort().forEach(d=>(by[wd(d)]=by[wd(d)]||[]).push(d));
+    Object.entries(by).forEach(([w,ds])=>{
+      const b={group_id:GD.id,weekday:+w,time:it.time||'весь день',subject:it.name.slice(0,80),info:it.info.join(' · ').slice(0,200)||null};
+      const gp=(x,y)=>Math.round((new Date(ds[y]+'T12:00')-new Date(ds[x]+'T12:00'))/864e5);let i=0;
+      while(i<ds.length){if(i+1<ds.length){const st=gp(i,i+1);if(st==7||st==14){let j=i+1;while(j+1<ds.length&&gp(j,j+1)==st)j++;
+        rows.push({...b,week:st==7?0:par(ds[i]),date_from:ds[i],date_to:ds[j]});i=j+1;continue}}
+        rows.push({...b,week:0,date_from:ds[i],date_to:ds[i]});i++}})});
+  return rows}
+async function commitItems(items,box){
+  const key=(d,t,s,w,f,e)=>[d,t,s,w,f,e].join('|'),have=new Set(Object.entries(GD.sch).flatMap(([d,a])=>a.map(x=>key(d,x.time,x.subj,x.w,x.df,x.dt))));
+  const rows=buildRows(items).filter(r=>!have.has(key(r.weekday,r.time,r.subject,r.week,r.date_from,r.date_to)));
+  if(!rows.length){alert('Все эти пары уже добавлены.');return}
+  if(!confirm('Найдено пар: '+items.length+'. Будет добавлено записей в расписание: '+rows.length+'. Продолжить?'))return;
+  for(let i=0;i<rows.length;i+=100){const{data,error}=await sb.from('lessons').insert(rows.slice(i,i+100)).select();if(error)return fail(error);
+    data.forEach(x=>(GD.sch[x.weekday]=GD.sch[x.weekday]||[]).push({id:x.id,subj:x.subject,time:x.time,w:x.week,df:x.date_from,dt:x.date_to,info:x.info}))}
+  if(box&&$(box))$(box).value='';render();alert('Готово: добавлено '+rows.length)}
+async function importBot(){const items=parseBot($('#imp').value);
+  if(!items.length){alert('Не нашёл пар. Вставьте текст сообщений бота с расписанием.');return}
+  await commitItems(items,'#imp')}
+function csvRows(t){const d=t.includes('\t')?'\t':',',R=[];let r=[],c='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch=='"')q=true;else if(ch==d){r.push(c);c=''}
+    else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);R.push(r);r=[];c=''}else c+=ch}
+  if(c||r.length){r.push(c);R.push(r)}return R}
+function parseSheet(rows,code,y1){
+  const out=[],N=x=>(x||'').replace(/\s+/g,' ').trim(),isD=x=>/^[\d.,\s]+$/.test(x)&&/\d{1,2}\.\d{2}/.test(x);
+  const isL=x=>/\((ЛК|ПЗ|ЛР|Л|Пр|Лаб)[^)]*\)|(доц|проф|асс|преп)\./i.test(x);
+  let col=-1,slot='',pre=[],dates=null;
+  const emit=room=>{if(dates&&pre.length&&slot){const t=pre.join(' '),m=t.match(/(^|[\s,])((?:ст\.\s?преп\.|доц\.|проф\.|асс\.|преп\.|зав\.)\s?.*)$/i);
+    const name=(m?t.slice(0,m.index):t).replace(/[,\s]+$/,''),teacher=m?m[2].replace(/[,\s]+$/,''):'';
+    out.push({time:slot,name,info:[teacher,room].filter(Boolean),dates})}pre=[];dates=null};
+  for(const r of rows){const c=r.map(N);
+    if(c.findIndex(x=>/[ВB][ОO]З\d*-[А-ЯA-Z]{2,4}\d{4}/.test(x))>=0){emit('');slot='';col=c.findIndex(x=>x.includes(code));continue}
+    if(col<0)continue;
+    const tm=c[1]&&c[1].match(/^(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})$/);
+    if(tm){emit('');slot=tm[1]+':'+tm[2]+'–'+tm[3]+':'+tm[4]}
+    const v=c[col];if(!v)continue;
+    if(isD(v)){if(pre.length&&dates===null)dates=(v.match(/(\d{1,2})\.(\d{2})/g)||[]).map(x=>{const[d,m]=x.split('.');return (+m>=9?y1:y1+1)+'-'+m+'-'+d.padStart(2,'0')})}
+    else if(dates!==null){if(isL(v)){emit('');pre=[v]}else emit(v)}
+    else pre.push(v)}
+  emit('');return out}
+async function importSheet(paste){const code=$('#sg').value.trim()||'ФКБ2501';let text;
+  if(paste)text=$('#sp').value;
+  else{const u=$('#su').value,m=u.match(/\/d\/([\w-]+)/),g=(u.match(/gid=(\d+)/)||[])[1];
+    if(!m){alert('Вставьте ссылку на Google Таблицу');return}
+    try{const r=await fetch('https://docs.google.com/spreadsheets/d/'+m[1]+'/gviz/tq?tqx=out:csv'+(g?'&gid='+g:''));if(!r.ok)throw 0;text=await r.text()}
+    catch(e){alert('Не удалось скачать таблицу автоматически. Откройте её, нажмите Ctrl+A, Ctrl+C, вставьте в поле «Вставка вручную» и нажмите «Импортировать вставленное».');return}}
+  const y=text.match(/(20\d\d)\s*\/\s*20\d\d/),now=new Date(),y1=y?+y[1]:(now.getMonth()>=8?now.getFullYear():now.getFullYear()-1);
+  const items=parseSheet(csvRows(text),code,y1);
+  if(!items.length){alert('Для группы «'+code+'» ничего не найдено. Проверьте код группы и что открыта нужная вкладка таблицы.');return}
+  await commitItems(items,'#sp')}
 async function setStart(v){if(v&&await ok(sb.from('groups').update({start:v}).eq('id',GD.id))){GD.start=v;render()}}
 async function addLesson(){const s=$('#ns').value.trim();if(!s)return;const d=wd(date),df=$('#nf').value||null,dt=$('#nto').value||null;if(df&&dt&&dt<df){alert('Дата окончания раньше начала');return}
   const{data,error}=await sb.from('lessons').insert({group_id:GD.id,weekday:d,time:$('#nt').value,subject:s,week:+$('#nw').value,date_from:df,date_to:dt}).select().single();
