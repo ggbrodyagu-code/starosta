@@ -23,7 +23,7 @@ nav div{display:flex;width:100%;max-width:560px}nav button{flex:1;font-size:12px
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // ====== ВСТАВЬТЕ СВОИ ДАННЫЕ из Supabase -> Project Settings -> API ======
-const SB_URL='https://gtajdrwiozpanlsjojff.supabase.co', SB_KEY='sb_publishable_U87BA2LZlMXNbCDkVmZYhg_VPccdOZh';
+const SB_URL='https://gtajdrwiozpanlsjojff.supabase.co', SB_KEY='YOUR_ANON_PUBLIC_KEY'; // только anon/public ключ!
 // =========================================================================
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s),DN=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -47,7 +47,7 @@ async function refresh(){
     const[stu,ls,hw,at,ac,ex]=await Promise.all(['students','lessons','homework','attendance','activity','exams'].map(t=>all(t,g)));
     GD={id:g,name:gr.name,code:gr.code,start:gr.start,stu:stu.sort((a,b)=>a.fio.localeCompare(b.fio)),sch:{},hw:{},att:{},act:{},
       ex:ex.map(x=>({id:x.id,ty:x.type,s:x.subject,d:x.date,t:x.time,n:x.note}))};
-    ls.forEach(x=>(GD.sch[x.weekday]=GD.sch[x.weekday]||[]).push({id:x.id,subj:x.subject,time:x.time,w:x.week}));
+    ls.forEach(x=>(GD.sch[x.weekday]=GD.sch[x.weekday]||[]).push({id:x.id,subj:x.subject,time:x.time,w:x.week,df:x.date_from,dt:x.date_to}));
     hw.forEach(x=>GD.hw[x.date+'|'+x.lesson_id]=x.text);
     at.forEach(x=>(GD.att[x.date]=GD.att[x.date]||{})[x.student_id]=x.status);
     ac.forEach(x=>(GD.act[x.date+'|'+x.lesson_id]=GD.act[x.date+'|'+x.lesson_id]||{})[x.student_id]=x.n);
@@ -92,7 +92,7 @@ function students(){return GD.stu.map(s=>[s.id,s])}
 function mondayOf(s){const d=new Date(s+'T12:00');d.setDate(d.getDate()-wd(s));return d}
 function weekNo(s){return Math.round((mondayOf(s)-mondayOf(GD.start))/6048e5)+1}
 function par(s){return ((weekNo(s)%2)+2)%2?1:2}
-function lessons(d){const p=par(d);return (GD.sch[wd(d)]||[]).filter(x=>!x.w||x.w==p).sort((a,b)=>a.time.localeCompare(b.time))}
+function lessons(d){const p=par(d);return (GD.sch[wd(d)]||[]).filter(x=>(!x.w||x.w==p)&&(!x.df||d>=x.df)&&(!x.dt||d<=x.dt)).sort((a,b)=>a.time.localeCompare(b.time))}
 function badge(d){const p=par(d);return `<span class="bd ${p==1?'odd':'even'}">Неделя ${weekNo(d)} · ${p==1?'нечётная':'чётная'}</span>`}
 function dayBar(){const mon=mondayOf(date);let h=`<div style="margin:6px 0">${badge(date)}</div><div class="days">`;
   for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const s=iso(d);h+=`<button class="${s==date?'a':''}" onclick="date='${s}';render()">${DN[i]} ${d.getDate()}</button>`}
@@ -102,15 +102,17 @@ function shift(n){const d=new Date(date+'T12:00');d.setDate(d.getDate()+n);date=
 function sch(){const L=lessons(date);let h=dayBar()+'<h2>Пары</h2>';
   if(!L.length)h+='<div class="c m">В этот день пар нет'+(boss()?'. Добавьте ниже.':'.')+'</div>';
   L.forEach(x=>{const k=date+'|'+x.id,hw=GD.hw[k]||'';
-    h+=`<div class="c"><div class="r"><b>${esc(x.subj)}</b><span class="m">${esc(x.time)}${x.w?(x.w==1?' · нечёт.':' · чёт.'):''}</span></div><div class="m" style="margin-top:6px">Домашка:</div>
+    h+=`<div class="c"><div class="r"><b>${esc(x.subj)}</b><span class="m">${esc(x.time)}${x.w?(x.w==1?' · нечёт.':' · чёт.'):''}${rng(x)}</span></div><div class="m" style="margin-top:6px">Домашка:</div>
     ${boss()?`<textarea rows="2" maxlength="1000" placeholder="Что задано?" onchange="setHw('${k}',this.value)">${esc(hw)}</textarea><button class="g s" onclick="delLesson(${wd(date)},'${x.id}')">Удалить пару</button>`:`<div>${hw?esc(hw):'<span class="m">не задано</span>'}</div>`}</div>`});
-  if(boss())h+=`<div class="c"><b>Добавить пару (каждый ${DN[wd(date)]})</b><input id="ns" maxlength="80" placeholder="Предмет"><input id="nt" type="time" value="09:00"><select id="nw"><option value="0">Каждую неделю</option><option value="1">Только нечётные недели</option><option value="2">Только чётные недели</option></select><button onclick="addLesson()">Добавить</button></div>
+  if(boss())h+=`<div class="c"><b>Добавить пару (каждый ${DN[wd(date)]})</b><input id="ns" maxlength="80" placeholder="Предмет"><input id="nt" type="time" value="09:00"><select id="nw"><option value="0">Каждую неделю</option><option value="1">Только нечётные недели</option><option value="2">Только чётные недели</option></select><div class="m" style="margin-top:6px">Период действия (необязательно; пусто — весь семестр)</div><div class="r"><input id="nf" type="date" title="с"><input id="nto" type="date" title="по"></div><button class="g s" onclick="$('#nf').value=$('#nto').value=date">Только на ${fd(date)}</button> <button onclick="addLesson()">Добавить</button></div>
   <div class="c"><div class="m">Начало семестра (1-я неделя — нечётная)</div><input type="date" value="${GD.start}" onchange="setStart(this.value)"></div>`;
   return h}
+const fd=v=>v.split('-').reverse().join('.');
+function rng(x){return x.df||x.dt?' · '+(x.df?'с '+fd(x.df):'')+(x.dt?' по '+fd(x.dt):''):''}
 async function setStart(v){if(v&&await ok(sb.from('groups').update({start:v}).eq('id',GD.id))){GD.start=v;render()}}
-async function addLesson(){const s=$('#ns').value.trim();if(!s)return;const d=wd(date);
-  const{data,error}=await sb.from('lessons').insert({group_id:GD.id,weekday:d,time:$('#nt').value,subject:s,week:+$('#nw').value}).select().single();
-  if(error)return fail(error);(GD.sch[d]=GD.sch[d]||[]).push({id:data.id,subj:s,time:data.time,w:data.week});render()}
+async function addLesson(){const s=$('#ns').value.trim();if(!s)return;const d=wd(date),df=$('#nf').value||null,dt=$('#nto').value||null;if(df&&dt&&dt<df){alert('Дата окончания раньше начала');return}
+  const{data,error}=await sb.from('lessons').insert({group_id:GD.id,weekday:d,time:$('#nt').value,subject:s,week:+$('#nw').value,date_from:df,date_to:dt}).select().single();
+  if(error)return fail(error);(GD.sch[d]=GD.sch[d]||[]).push({id:data.id,subj:s,time:data.time,w:data.week,df,dt});render()}
 async function delLesson(d,id){if(confirm('Удалить пару из расписания?')&&await ok(sb.from('lessons').delete().eq('id',id))){GD.sch[d]=GD.sch[d].filter(x=>x.id!=id);render()}}
 async function setHw(k,v){const[d,l]=k.split('|');if(await ok(v.trim()?sb.from('homework').upsert({group_id:GD.id,lesson_id:l,date:d,text:v}):sb.from('homework').delete().eq('lesson_id',l).eq('date',d)))GD.hw[k]=v}
 
